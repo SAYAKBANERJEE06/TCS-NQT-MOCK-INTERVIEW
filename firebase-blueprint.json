@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private candidate preferences and counters for FrontRoom interview studio.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "preferredTrack": { "type": "string", "enum": ["TCS NQT Ninja", "TCS NQT Digital", "TCS NQT Prime", "General HR & Behavioral"] },
+        "preferredInterviewer": { "type": "string", "enum": ["arjun", "meera"] },
+        "totalSessions": { "type": "integer" },
+        "totalQuestionsAsked": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "preferredTrack", "preferredInterviewer", "totalSessions", "totalQuestionsAsked", "createdAt", "updatedAt"]
+    },
+    "InterviewSession": {
+      "title": "InterviewSession",
+      "description": "A single Personal Interview or TCS NQT Group Discussion session record owned by a candidate.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roundType": { "type": "string", "enum": ["personal", "gd"] },
+        "track": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "interviewerId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "interviewerName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "topic": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "questionCount": { "type": "integer" },
+        "wordCount": { "type": "integer" },
+        "fillerCount": { "type": "integer" },
+        "readinessLabel": { "type": "string", "enum": ["In Progress", "Strong", "Job Ready", "Developing", "Needs Work"] },
+        "overallScore": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "strengths": { "type": "array" },
+        "improvements": { "type": "array" },
+        "rubricScores": { "type": "array" },
+        "createdAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "roundType", "track", "interviewerId", "interviewerName", "topic", "status", "questionCount", "wordCount", "fillerCount", "readinessLabel", "overallScore", "summary", "strengths", "improvements", "rubricScores", "createdAtMs", "createdAt", "updatedAt"]
+    },
+    "SessionTurn": {
+      "title": "SessionTurn",
+      "description": "Individual spoken turn inside a Personal Interview or GD session subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "turnIndex": { "type": "integer" },
+        "speakerRole": { "type": "string", "enum": ["interviewer", "panelist", "candidate", "moderator"] },
+        "speakerId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "speakerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "category": { "type": "string", "maxLength": 64 },
+        "wordCount": { "type": "integer" },
+        "fillerCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "sessionId", "turnIndex", "speakerRole", "speakerId", "speakerName", "text", "wordCount", "fillerCount", "createdAt"]
+    },
+    "AskedQuestion": {
+      "title": "AskedQuestion",
+      "description": "Master non-repeat registry of every personal interview question or GD topic faced by the candidate.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roundType": { "type": "string", "enum": ["personal", "gd"] },
+        "track": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "normalizedKey": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "roundType", "track", "category", "text", "normalizedKey", "sessionId", "createdAtMs", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private candidate profile and interview studio preferences."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/InterviewSession" },
+      "description": "Summary and evaluation metrics for each interview or group discussion session."
+    },
+    "/users/{userId}/sessions/{sessionId}/turns/{turnId}": {
+      "schema": { "$ref": "#/entities/SessionTurn" },
+      "description": "Subcollection of spoken turns belonging to a single interview or GD session."
+    },
+    "/users/{userId}/askedQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/AskedQuestion" },
+      "description": "Per-user non-repeat registry of all previously asked questions and GD topics."
+    }
+  }
+}

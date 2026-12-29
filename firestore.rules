@@ -1,0 +1,229 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4.1: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringArray(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 240));
+    }
+
+    function isValidRubricArray(listVal) {
+      return listVal is list
+        && listVal.size() <= 6
+        && (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    // ---- Entity Validation Blueprints (Pillar 2) ----
+    function isValidUserProfile(data, userId) {
+      return data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isBoundedString(data.displayName, 1, 80)
+        && data.preferredTrack in ['TCS NQT Ninja', 'TCS NQT Digital', 'TCS NQT Prime', 'General HR & Behavioral']
+        && data.preferredInterviewer in ['arjun', 'meera']
+        && data.totalSessions is int && data.totalSessions >= 0 && data.totalSessions <= 100000
+        && data.totalQuestionsAsked is int && data.totalQuestionsAsked >= 0 && data.totalQuestionsAsked <= 500000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSession(data, userId, sessionId) {
+      return data.id is string
+        && data.id == sessionId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.roundType in ['personal', 'gd']
+        && isBoundedString(data.track, 1, 64)
+        && isBoundedString(data.interviewerId, 1, 32)
+        && isBoundedString(data.interviewerName, 1, 64)
+        && isBoundedString(data.topic, 0, 240)
+        && data.status in ['active', 'completed']
+        && data.questionCount is int && data.questionCount >= 0 && data.questionCount <= 50
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 50000
+        && data.fillerCount is int && data.fillerCount >= 0 && data.fillerCount <= 10000
+        && data.readinessLabel in ['In Progress', 'Strong', 'Job Ready', 'Developing', 'Needs Work']
+        && data.overallScore is number && data.overallScore >= 0 && data.overallScore <= 10
+        && isBoundedString(data.summary, 0, 1200)
+        && isValidStringArray(data.strengths, 10)
+        && isValidStringArray(data.improvements, 10)
+        && isValidRubricArray(data.rubricScores)
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTurn(data, userId, sessionId, turnId) {
+      return data.id is string
+        && data.id == turnId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.sessionId is string
+        && data.sessionId == sessionId
+        && isValidId(data.sessionId)
+        && data.turnIndex is int && data.turnIndex >= 0 && data.turnIndex <= 100
+        && data.speakerRole in ['interviewer', 'panelist', 'candidate', 'moderator']
+        && isBoundedString(data.speakerId, 1, 32)
+        && isBoundedString(data.speakerName, 1, 80)
+        && isBoundedString(data.text, 1, 4000)
+        && isBoundedString(data.category, 0, 64)
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 10000
+        && data.fillerCount is int && data.fillerCount >= 0 && data.fillerCount <= 5000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAskedQuestion(data, userId, questionId) {
+      return data.id is string
+        && data.id == questionId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.roundType in ['personal', 'gd']
+        && isBoundedString(data.track, 1, 64)
+        && isBoundedString(data.category, 1, 64)
+        && isBoundedString(data.text, 1, 600)
+        && isBoundedString(data.normalizedKey, 1, 200)
+        && isValidId(data.sessionId)
+        && data.createdAtMs is int && data.createdAtMs > 0
+        && data.createdAt is timestamp;
+    }
+
+    // ---- User Profile (Strict Owner-Only PII Isolation) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().keys().hasAll(['uid', 'displayName', 'preferredTrack', 'preferredInterviewer', 'totalSessions', 'totalQuestionsAsked', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'preferredTrack', 'preferredInterviewer', 'totalSessions', 'totalQuestionsAsked', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredTrack', 'preferredInterviewer', 'totalSessions', 'totalQuestionsAsked', 'updatedAt']);
+
+      allow delete: if false;
+
+      // ---- Sessions Collection ----
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidSession(incoming(), userId, sessionId)
+          && incoming().status == 'active'
+          && incoming().keys().hasAll(['id', 'ownerId', 'roundType', 'track', 'interviewerId', 'interviewerName', 'topic', 'status', 'questionCount', 'wordCount', 'fillerCount', 'readinessLabel', 'overallScore', 'summary', 'strengths', 'improvements', 'rubricScores', 'createdAtMs', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'roundType', 'track', 'interviewerId', 'interviewerName', 'topic', 'status', 'questionCount', 'wordCount', 'fillerCount', 'readinessLabel', 'overallScore', 'summary', 'strengths', 'improvements', 'rubricScores', 'createdAtMs', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        // Terminal State Locking: completed sessions cannot be mutated further
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidSession(incoming(), userId, sessionId)
+          && existing().ownerId == request.auth.uid
+          && existing().status == 'active'
+          && incoming().status == 'completed'
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().roundType == existing().roundType
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdAtMs == existing().createdAtMs
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'wordCount', 'fillerCount', 'readinessLabel', 'overallScore', 'summary', 'strengths', 'improvements', 'rubricScores', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sessionId) && existing().ownerId == request.auth.uid;
+
+        // ---- Session Turns Subcollection (Master Gate checks parent exists) ----
+        match /turns/{turnId} {
+          allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(turnId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(sessionId)
+            && isValidId(turnId)
+            && isValidTurn(incoming(), userId, sessionId, turnId)
+            && incoming().keys().hasAll(['id', 'ownerId', 'sessionId', 'turnIndex', 'speakerRole', 'speakerId', 'speakerName', 'text', 'category', 'wordCount', 'fillerCount', 'createdAt'])
+            && incoming().keys().hasOnly(['id', 'ownerId', 'sessionId', 'turnIndex', 'speakerRole', 'speakerId', 'speakerName', 'text', 'category', 'wordCount', 'fillerCount', 'createdAt'])
+            && incoming().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId));
+
+          allow update: if false;
+          allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sessionId) && isValidId(turnId) && existing().ownerId == request.auth.uid;
+        }
+      }
+
+      // ---- Master Non-Repeat Asked Questions Registry ----
+      match /askedQuestions/{questionId} {
+        allow get: if isValidId(userId) && isValidId(questionId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(questionId)
+          && isValidAskedQuestion(incoming(), userId, questionId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'roundType', 'track', 'category', 'text', 'normalizedKey', 'sessionId', 'createdAtMs', 'createdAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'roundType', 'track', 'category', 'text', 'normalizedKey', 'sessionId', 'createdAtMs', 'createdAt'])
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(questionId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "FrontRoom",
+  "description": "Face-to-face AI personal interview and TCS NQT-style group discussion coach with live voice audio, microphone answers, and zero repeating questions.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
